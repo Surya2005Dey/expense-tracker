@@ -31,7 +31,9 @@ export function generateSample(today: string, categories: Category[], currency: 
       amount: minor(units),
       note,
       paymentMethod,
-      createdAt: Date.parse(date) + expenses.length,
+      // Local midnight (a date-time without "Z" is local), so sample rows never
+      // list above something added today.
+      createdAt: Date.parse(`${date}T00:00:00`) + expenses.length,
       sample: true,
     })
   }

@@ -63,7 +63,7 @@ export async function checkAccess(
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean)
   if (allowed.length === 0 || !env.NEXT_PUBLIC_SUPABASE_URL) {
-    return { ok: false, status: 403, message: 'AI is off here. The owner needs to set up sign-in and AI_ALLOWED_EMAILS.' }
+    return { ok: false, status: 403, message: 'The owner needs to set up sign-in and AI_ALLOWED_EMAILS.' }
   }
 
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '')
