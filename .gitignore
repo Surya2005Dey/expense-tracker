@@ -1,0 +1,13 @@
+node_modules
+.next
+*.log
+*.tsbuildinfo
+next-env.d.ts
+
+# Secrets stay on your computer.
+.env
+.env.*
+!.env.example
+
+# Copied from node_modules by scripts/copy-ocr-files.mjs before dev and build.
+public/ocr
