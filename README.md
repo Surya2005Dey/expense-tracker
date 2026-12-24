@@ -1,5 +1,7 @@
 # Expense Tracker
 
+**Live app: https://expense-tracker-five-sooty-83.vercel.app**
+
 Log spending in a few taps, set monthly budgets, and see where the money goes. Built with Next.js.
 
 - **Add fast**, or **scan a receipt** (read on your device).
