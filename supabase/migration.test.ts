@@ -31,7 +31,7 @@ beforeAll(async () => {
   await db.exec(script)
   await db.exec(script) // safe to run twice
   await db.query('insert into auth.users (id) values ($1), ($2)', [ALICE, BOB])
-})
+}, 60_000) // the in-memory database is slow to start the first time
 
 async function actingAs<T>(user: string | null, work: () => Promise<T>): Promise<T> {
   await db.exec(`set role ${user ? 'authenticated' : 'anon'}`)
@@ -121,6 +121,14 @@ describe('setup script', () => {
       expect(await notes()).toEqual(['Lunch'])
       await upload('expenses', expense({ note: 'newer', updatedAt: 1_798_200_000_000 }))
       expect(await notes()).toEqual(['newer'])
+    })
+  })
+
+  it('limits how much one field can hold', async () => {
+    await actingAs(ALICE, async () => {
+      await expect(upload('expenses', { ...expense({ id: 'e4' }), category_id: 'x'.repeat(65) })).rejects.toThrow(
+        /check constraint/,
+      )
     })
   })
 

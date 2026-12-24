@@ -41,7 +41,13 @@ function format(iso: string, options: Intl.DateTimeFormatOptions): string {
   return new Date(year, month - 1, day).toLocaleDateString(undefined, options)
 }
 
-export const shortDate = (iso: string) => format(iso, { day: 'numeric', month: 'short' })
+/** "20 Dec", with the year when it is not this one. */
+export const shortDate = (iso: string, now = new Date()) =>
+  format(iso, {
+    day: 'numeric',
+    month: 'short',
+    ...(Number(iso.slice(0, 4)) !== now.getFullYear() && { year: 'numeric' }),
+  })
 
 export const longDate = (iso: string) => format(iso, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 

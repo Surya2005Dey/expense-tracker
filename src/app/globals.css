@@ -6,6 +6,8 @@
   --text-secondary: #666666;
   --grid: #e7e7e7;
   --axis: #c2c2c2;
+  /* Edges of fields and buttons: at least 3:1 against the surface, so they can be seen. */
+  --border: #8c8c8c;
   --ring: rgba(11, 11, 11, 0.1);
   --series-1: #257de0;
   --context: #949494;
@@ -27,6 +29,7 @@
     --text-secondary: #9c9c9c;
     --grid: #303030;
     --axis: #474747;
+    --border: #6e6e6e;
     --ring: rgba(255, 255, 255, 0.1);
     --series-1: #338ced;
     --context: #6b6b6b;
@@ -91,7 +94,7 @@ select,
 input:not([type='radio']):not([type='checkbox']) {
   min-height: 40px;
   min-width: 0;
-  border: 1px solid var(--axis);
+  border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   padding: 6px 12px;
@@ -240,15 +243,17 @@ main {
 }
 
 .hero {
-  font-size: 48px;
+  font-size: clamp(30px, 9vw, 48px);
   font-weight: 600;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .value {
   font-size: 28px;
   font-weight: 600;
   line-height: 2.05;
+  overflow-wrap: anywhere;
 }
 
 .delta-bad,
@@ -463,6 +468,12 @@ th:first-child {
   margin-top: 2px;
 }
 
+/* A long note with no spaces wraps instead of widening the page. */
+.insights li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .insight-critical {
   --fill: var(--critical);
 }
@@ -618,7 +629,7 @@ legend {
 .segmented span {
   display: inline-block;
   padding: 7px 16px;
-  border: 1px solid var(--axis);
+  border: 1px solid var(--border);
   border-radius: 999px;
 }
 
@@ -707,6 +718,10 @@ legend {
   padding: 4px 0;
 }
 
+.category-rows .row-error {
+  grid-column: 2 / -1;
+}
+
 .check {
   display: flex;
   align-items: center;
@@ -771,7 +786,7 @@ button.danger {
   align-items: center;
   min-height: 40px;
   padding: 6px 12px;
-  border: 1px solid var(--axis);
+  border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   cursor: pointer;
@@ -891,6 +906,12 @@ button.danger {
 }
 
 @media (max-width: 560px) {
+  /* At the top on a phone, so the undo message does not cover the category buttons. */
+  .toast-region {
+    top: 8px;
+    bottom: auto;
+  }
+
   /* All five tabs on one row. */
   nav {
     flex-wrap: nowrap;

@@ -10,10 +10,32 @@ import { generateSample } from './sample'
 
 export type ExpenseInput = Omit<NewExpense, 'createdAt' | 'sample'>
 
-/** Newest first. */
+/** Where this device keeps the last AI summary. */
+export const AI_SUMMARY_KEY = 'aiSummary'
+
+/** The summary quotes the figures, so it goes when they do. Returns a way to bring it back. */
+function forgetSummary(): () => void {
+  try {
+    const saved = globalThis.localStorage?.getItem(AI_SUMMARY_KEY)
+    globalThis.localStorage?.removeItem(AI_SUMMARY_KEY)
+    return () => {
+      if (saved) globalThis.localStorage.setItem(AI_SUMMARY_KEY, saved)
+    }
+  } catch {
+    return () => {} // storage is switched off in this browser
+  }
+}
+
+/** Newest first: by date, then by when it was added. */
 export async function readExpenses(database: AppDatabase = db): Promise<StoredExpense[]> {
-  const all = await database.expenses.orderBy('date').reverse().toArray()
-  return all.filter((e) => !e.deleted)
+  const all = await database.expenses.toArray()
+  return all.filter((e) => !e.deleted).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
+}
+
+/** Budgets the demo filled in, by category id. */
+export async function readDemoBudgets(database: AppDatabase = db): Promise<Record<string, number>> {
+  const saved = await database.settings.get('sampleBudgets')
+  return saved ? JSON.parse(saved.value) : {}
 }
 
 export async function readCategories(database: AppDatabase = db): Promise<StoredCategory[]> {
@@ -102,9 +124,16 @@ export async function addCategory(input: { name: string; icon: string }): Promis
 }
 
 export async function updateCategory(id: string, changes: Partial<Omit<Category, 'id'>> & { deleted?: boolean }) {
-  await db.transaction('rw', db.categories, async () => {
+  await db.transaction('rw', db.categories, db.settings, async () => {
     const current = await db.categories.get(id)
-    if (current) await db.categories.put({ ...current, ...changes, updatedAt: stamp(current.updatedAt), dirty: 1 })
+    if (!current) return
+    await db.categories.put({ ...current, ...changes, updatedAt: stamp(current.updatedAt), dirty: 1 })
+
+    // A budget the person sets is theirs, even when it equals the demo one.
+    const demo = await readDemoBudgets()
+    if (changes.budget === undefined || !(id in demo)) return
+    delete demo[id]
+    await db.settings.put({ key: 'sampleBudgets', value: JSON.stringify(demo) })
   })
 }
 
@@ -140,11 +169,10 @@ export async function loadSampleData(today: string, currency: string): Promise<v
 }
 
 export async function removeSampleData(): Promise<void> {
+  forgetSummary()
   await db.transaction('rw', db.expenses, db.categories, db.settings, async () => {
     await db.expenses.filter((e) => e.sample === true).delete()
-    const saved = await db.settings.get('sampleBudgets')
-    const applied: Record<string, number> = saved ? JSON.parse(saved.value) : {}
-    for (const [id, amount] of Object.entries(applied)) {
+    for (const [id, amount] of Object.entries(await readDemoBudgets())) {
       const category = await db.categories.get(id)
       // Leave a budget alone if it was changed since.
       if (category?.budget !== amount) continue
@@ -161,11 +189,13 @@ export async function removeSampleData(): Promise<void> {
 
 /** Deletes every expense and returns a way to bring them all back. */
 export async function deleteAllExpenses(): Promise<() => Promise<void>> {
+  const bringBackSummary = forgetSummary()
   return db.transaction('rw', db.expenses, db.categories, db.settings, async () => {
-    // Copy everything first, so Undo brings back every row, budget and demo marker.
+    // Copy what is about to go, so Undo brings back every row, budget and demo marker.
     const expenses = (await db.expenses.toArray()).filter((e) => !e.deleted)
-    const categories = await db.categories.toArray()
-    const sampleBudgets = await db.settings.get('sampleBudgets')
+    const demoMarker = await db.settings.get('sampleBudgets')
+    const demo = await readDemoBudgets()
+    const cleared = (await db.categories.toArray()).filter((c) => demo[c.id] === c.budget)
 
     await removeSampleData() // also clears the budgets the demo filled in
     for (const expense of expenses) if (!expense.sample) await deleteExpense(expense.id)
@@ -177,19 +207,27 @@ export async function deleteAllExpenses(): Promise<() => Promise<void>> {
           const now = await db.expenses.get(expense.id)
           await db.expenses.put(expense.sample ? expense : { ...expense, updatedAt: stamp(now?.updatedAt), dirty: 1 })
         }
-        for (const category of categories) {
-          const now = await db.categories.get(category.id)
-          const changed = now !== undefined && now.updatedAt !== category.updatedAt
-          await db.categories.put(changed ? { ...category, updatedAt: stamp(now.updatedAt), dirty: 1 } : category)
+        // Only the budgets cleared above come back. Anything else about a category may have changed since.
+        for (const before of cleared) {
+          const now = await db.categories.get(before.id)
+          if (!now || now.budget !== 0) continue
+          const synced = now.updatedAt !== before.updatedAt
+          await db.categories.put({
+            ...now,
+            budget: before.budget,
+            ...(synced ? { updatedAt: stamp(now.updatedAt), dirty: 1 as const } : {}),
+          })
         }
-        if (sampleBudgets) await db.settings.put(sampleBudgets)
+        if (demoMarker) await db.settings.put(demoMarker)
       })
+      bringBackSummary()
     }
   })
 }
 
 /** Forgets everything on this device, back to a fresh install. Used when switching accounts. */
 export async function resetDevice(database: AppDatabase = db): Promise<void> {
+  forgetSummary()
   await database.transaction('rw', database.expenses, database.categories, database.settings, async () => {
     await Promise.all([database.expenses.clear(), database.categories.clear(), database.settings.clear()])
     await database.categories.bulkAdd(storedDefaults())

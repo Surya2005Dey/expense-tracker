@@ -31,6 +31,15 @@ async function signedInEmail(token: string): Promise<string | null> {
 }
 
 /**
+ * localhost or a bare IP address. Any other name could belong to a website that
+ * has pointed it at this computer (DNS rebinding) to pass as this app.
+ */
+function isLocalName(host: string): boolean {
+  const name = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0]
+  return /^(localhost|.+\.localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\])$/i.test(name)
+}
+
+/**
  * On your own computer anyone using the app may use AI. On a public website each
  * request costs the owner money, so only signed-in, listed emails get through.
  */
@@ -41,7 +50,13 @@ export async function checkAccess(
 ): Promise<Access> {
   // Another website must not be able to spend your credits through your browser.
   if (request.headers.get('sec-fetch-site') === 'cross-site') return { ok: false, status: 403, message: 'Not allowed.' }
-  if (env.NODE_ENV !== 'production' || env.AI_ALLOW_ANONYMOUS === 'true') return { ok: true }
+  if (env.NODE_ENV !== 'production' || env.AI_ALLOW_ANONYMOUS === 'true') {
+    const host = request.headers.get('host')
+    if (host && !isLocalName(host)) {
+      return { ok: false, status: 403, message: 'Open the app at http://localhost to use AI here.' }
+    }
+    return { ok: true }
+  }
 
   const allowed = (env.AI_ALLOWED_EMAILS ?? '')
     .split(',')

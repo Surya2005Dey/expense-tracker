@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { addMonths, monthKey, monthName } from '../lib/dates'
-import { monthSummary, thisMonth, total } from '../lib/insights'
+import { lastMonthWasTracked, monthSummary, noForecastReason, thisMonth, total } from '../lib/insights'
 import { useApp } from './AppContext'
 import { BudgetMeters } from './BudgetMeters'
 import { CategoryBars } from './CategoryBars'
@@ -48,7 +48,11 @@ export function Dashboard() {
           <h2>Spent in {month}</h2>
           <p className="hero">{money(spent)}</p>
           {change === null ? (
-            <p className="muted">A comparison appears once a full month is recorded.</p>
+            <p className="muted">
+              {lastMonthWasTracked(expenses, today)
+                ? `Nothing was spent by this day in ${lastMonth}`
+                : 'A comparison appears once a full month is recorded.'}
+            </p>
           ) : change === 0 ? (
             <p className="muted">About the same as by this day in {lastMonth}</p>
           ) : (
@@ -61,7 +65,9 @@ export function Dashboard() {
         <section className="card stat">
           <h2>Projected for {month}</h2>
           <p className="value">{projected === null ? '–' : money(Math.round(projected / 100) * 100)}</p>
-          <p className="muted">{projected === null ? 'Needs a week of expenses' : 'At your daily pace so far'}</p>
+          <p className="muted">
+            {projected === null ? noForecastReason(expenses, today) : 'At your daily pace so far'}
+          </p>
         </section>
 
         <section className="card stat">

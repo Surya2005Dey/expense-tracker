@@ -115,8 +115,34 @@ describe('who may use AI', () => {
     expect(await status(hosted, { authorization: 'Bearer mine' })).toBe(200)
   })
 
+  it('refuses a request that arrives under another name, as a DNS rebinding attack would', async () => {
+    expect(await status({ NODE_ENV: 'development' }, { host: 'evil.example:3210' })).toBe(403)
+    expect(await status({ NODE_ENV: 'production', AI_ALLOW_ANONYMOUS: 'true' }, { host: 'evil.example' })).toBe(403)
+    for (const host of ['localhost:3210', '127.0.0.1:3210', '[::1]:3210', '192.168.1.20:3210', 'app.localhost']) {
+      expect(await status({ NODE_ENV: 'development' }, { host })).toBe(200)
+    }
+  })
+
   it('can be opened for a production build run at home', async () => {
     expect(await status({ NODE_ENV: 'production', AI_ALLOW_ANONYMOUS: 'true' })).toBe(200)
+  })
+})
+
+describe('limits on what a receipt request may carry', () => {
+  const send = (changes: object) =>
+    receiptRoute(
+      new Request('http://localhost/api/receipt', {
+        method: 'POST',
+        body: JSON.stringify({ ...receipt, ...changes }),
+        headers: { 'content-type': 'application/json' },
+      }),
+    )
+
+  it.each([
+    ['a currency that is not a code', { currency: 'x'.repeat(1000) }],
+    ['a very long category name', { categories: ['x'.repeat(61)] }],
+  ])('turns away %s', async (_what, changes) => {
+    expect((await send(changes)).status).toBe(400)
   })
 })
 

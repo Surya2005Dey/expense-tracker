@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { addExpense, deleteExpense } from '../lib/data'
+import { shortDate } from '../lib/dates'
 import { useApp } from './AppContext'
 import { ExpenseForm, type ExpenseDraft } from './ExpenseForm'
 import { ExpenseList } from './ExpenseList'
@@ -17,8 +18,11 @@ export function AddExpense() {
   async function add(draft: ExpenseDraft) {
     const id = await addExpense(draft)
     localStorage.setItem('lastPayment', draft.paymentMethod)
+    // Ask the browser not to clear this data when space runs low.
+    if (expenses.length === 0) void navigator.storage?.persist?.()
     const name = categories.find((c) => c.id === draft.categoryId)?.name
-    notify(`Added ${money(draft.amount)} to ${name}`, () => deleteExpense(id))
+    const when = draft.date === today ? '' : ` on ${shortDate(draft.date)}`
+    notify(`Added ${money(draft.amount)} to ${name}${when}`, () => deleteExpense(id))
     setScan(null)
   }
 

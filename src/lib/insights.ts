@@ -57,7 +57,7 @@ export function lastMonthToDate(expenses: Expense[], today: string): Expense[] {
 }
 
 /** Comparing is only fair if last month was recorded from about its start. */
-function lastMonthWasTracked(expenses: Expense[], today: string): boolean {
+export function lastMonthWasTracked(expenses: Expense[], today: string): boolean {
   return earliestDate(expenses, today) <= `${addMonths(monthKey(today), -1)}-05`
 }
 
@@ -87,6 +87,14 @@ function projectMonthEnd(expenses: Expense[], categories: Category[], today: str
   }
 
   return fixed + flexible + Math.round((flexible / tracked) * daysLeft)
+}
+
+/** Why there is no forecast yet, in words for the screen. */
+export function noForecastReason(expenses: Expense[], today: string): string {
+  if (trackedDays(expenses, today) >= MIN_DAYS_FOR_FORECAST) return 'Needs 3 expenses this month'
+  return dayOfMonth(today) < MIN_DAYS_FOR_FORECAST
+    ? `Appears from day ${MIN_DAYS_FOR_FORECAST} of the month`
+    : 'Needs a week of expenses'
 }
 
 export interface MonthSummary {

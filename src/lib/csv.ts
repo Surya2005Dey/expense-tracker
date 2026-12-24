@@ -3,7 +3,8 @@ import type { Category, Expense } from '../types'
 function cell(value: string): string {
   // A leading =, +, - or @ makes a spreadsheet run the text as a formula.
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+  // Some spreadsheets separate cells with semicolons or tabs, so those are quoted too.
+  return /[",;\t\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
 export function toCSV(expenses: Expense[], categories: Category[]): string {

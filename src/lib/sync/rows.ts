@@ -1,6 +1,7 @@
 // How local rows map to the server's tables (see supabase/migrations).
 
 import type { PaymentMethod, Setting, StoredCategory, StoredExpense } from '../../types'
+import { cleanText } from '../text'
 
 export type SyncTable = 'categories' | 'expenses' | 'settings'
 
@@ -20,6 +21,9 @@ export interface RemoteStore {
   push(table: SyncTable, rows: RemoteRow[]): Promise<void>
 }
 
+/** The database refused the rows themselves, so sending them again unchanged will not help. */
+export class RejectedRowsError extends Error {}
+
 interface Codec<Local> {
   table: string
   key: 'id' | 'key'
@@ -27,20 +31,27 @@ interface Codec<Local> {
   fromRemote(row: RemoteRow): Local
 }
 
+/** Text the database cannot store would make it refuse the row, so it is cleaned on the way out. */
+const storable = (row: RemoteRow) =>
+  Object.fromEntries(
+    Object.entries(row).map(([name, value]) => [name, typeof value === 'string' ? cleanText(value) : value]),
+  ) as RemoteRow
+
 const expenses: Codec<StoredExpense> = {
   table: 'et_expenses',
   key: 'id',
-  toRemote: (e) => ({
-    id: e.id,
-    amount: e.amount,
-    category_id: e.categoryId,
-    date: e.date,
-    note: e.note,
-    payment_method: e.paymentMethod,
-    created_at: e.createdAt,
-    updated_at: e.updatedAt,
-    deleted: e.deleted,
-  }),
+  toRemote: (e) =>
+    storable({
+      id: e.id,
+      amount: e.amount,
+      category_id: e.categoryId,
+      date: e.date,
+      note: e.note,
+      payment_method: e.paymentMethod,
+      created_at: e.createdAt,
+      updated_at: e.updatedAt,
+      deleted: e.deleted,
+    }),
   fromRemote: (row) => ({
     id: String(row.id),
     amount: Number(row.amount),
@@ -58,16 +69,17 @@ const expenses: Codec<StoredExpense> = {
 const categories: Codec<StoredCategory> = {
   table: 'et_categories',
   key: 'id',
-  toRemote: (c) => ({
-    id: c.id,
-    name: c.name,
-    icon: c.icon,
-    budget: c.budget,
-    fixed: c.fixed,
-    position: c.position,
-    updated_at: c.updatedAt,
-    deleted: c.deleted,
-  }),
+  toRemote: (c) =>
+    storable({
+      id: c.id,
+      name: c.name,
+      icon: c.icon,
+      budget: c.budget,
+      fixed: c.fixed,
+      position: c.position,
+      updated_at: c.updatedAt,
+      deleted: c.deleted,
+    }),
   fromRemote: (row) => ({
     id: String(row.id),
     name: String(row.name),
@@ -84,7 +96,7 @@ const categories: Codec<StoredCategory> = {
 const settings: Codec<Setting> = {
   table: 'et_settings',
   key: 'key',
-  toRemote: (s) => ({ key: s.key, value: s.value, updated_at: s.updatedAt ?? 0 }),
+  toRemote: (s) => storable({ key: s.key, value: s.value, updated_at: s.updatedAt ?? 0 }),
   fromRemote: (row) => ({ key: String(row.key), value: String(row.value), updatedAt: Number(row.updated_at), dirty: 0 }),
 }
 

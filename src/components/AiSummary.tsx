@@ -7,11 +7,10 @@ import { useEffect, useState } from 'react'
 import { aiStatus, requestSummary } from '../lib/ai/client'
 import { buildSummaryRequest } from '../lib/ai/summary-data'
 import type { AiStatus } from '../lib/ai/types'
+import { AI_SUMMARY_KEY } from '../lib/data'
 import { monthKey, monthName, shortDate } from '../lib/dates'
 import { useApp } from './AppContext'
 import { useSync } from './SyncProvider'
-
-const STORAGE_KEY = 'aiSummary'
 
 interface Saved {
   month: string
@@ -21,7 +20,7 @@ interface Saved {
 
 function loadSaved(month: string): Saved | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Saved | null
+    const saved = JSON.parse(localStorage.getItem(AI_SUMMARY_KEY) ?? 'null') as Saved | null
     return saved?.month === month ? saved : null
   } catch {
     return null
@@ -56,7 +55,7 @@ export function AiSummary() {
       const { expenses, categories, today, currency, money } = data
       const text = await requestSummary(buildSummaryRequest(expenses, categories, today, currency, money), token)
       const next = { month, writtenOn: today, text }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      localStorage.setItem(AI_SUMMARY_KEY, JSON.stringify(next))
       setSaved(next)
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'The summary could not be written.')

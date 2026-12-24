@@ -11,11 +11,13 @@ function isReceiptRequest(value: unknown): value is ReceiptRequest {
     /^[A-Za-z0-9+/]+={0,2}$/.test(data.image) &&
     typeof data.today === 'string' &&
     /^\d{4}-\d{2}-\d{2}$/.test(data.today) &&
+    // These two go into the prompt, so they are kept short.
     typeof data.currency === 'string' &&
+    /^[A-Z]{3}$/.test(data.currency) &&
     Array.isArray(data.categories) &&
     data.categories.length > 0 &&
     data.categories.length <= 60 &&
-    data.categories.every((name) => typeof name === 'string')
+    data.categories.every((name) => typeof name === 'string' && name.length <= 60)
   )
 }
 

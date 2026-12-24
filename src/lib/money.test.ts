@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toCSV } from './csv'
+import { shortDate } from './dates'
 import { niceTicks, parseAmount } from './money'
 
 describe('niceTicks', () => {
@@ -39,5 +40,36 @@ describe('toCSV', () => {
 
   it('stops a note being run as a spreadsheet formula', () => {
     expect(row('=1+1')).toBe("2026-12-24,99.50,Food,'=1+1,upi")
+  })
+})
+
+describe('amounts typed with a comma for decimals', () => {
+  it.each([
+    ['12,50', 1250],
+    ['1,5', 150],
+    ['1.234,56', 123456],
+    ['1,250', 125000],
+    ['1,00,000', 10000000],
+  ])('reads %s', (input, expected) => {
+    expect(parseAmount(input)).toBe(expected)
+  })
+})
+
+describe('toCSV in places that split on semicolons', () => {
+  it('quotes a semicolon, so it cannot start a new cell', () => {
+    const categories = [{ id: 'food', name: 'Food', icon: '', budget: 0, fixed: false, position: 1 }]
+    const csv = toCSV(
+      [{ id: 'e1', amount: 100, categoryId: 'food', date: '2026-12-24', note: 'a;=1+1', paymentMethod: 'upi', createdAt: 0 }],
+      categories,
+    )
+    expect(csv.split('\r\n')[1]).toBe('2026-12-24,1.00,Food,"a;=1+1",upi')
+  })
+})
+
+describe('dates shown without a year', () => {
+  it('keep the year when it is not this one', () => {
+    const now = new Date(2026, 11, 24)
+    expect(shortDate('2026-12-20', now)).not.toContain('2026')
+    expect(shortDate('2025-12-20', now)).toContain('2025')
   })
 })

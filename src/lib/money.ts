@@ -13,12 +13,22 @@ export function guessCurrency(): string {
   return REGION_CURRENCY[region] ?? 'USD'
 }
 
-/** Reads what a person types, such as "1,250.5", as hundredths. Returns null if it is not an amount above 0. */
+/** Commas group thousands, except a last one with one or two digits after it ("12,50"), which is a decimal comma. */
+export function toDecimalPoint(text: string): string {
+  return /^(\d{1,3}(\.\d{3})+|\d+),\d{1,2}$/.test(text)
+    ? text.replace(/\./g, '').replace(',', '.')
+    : text.replace(/,/g, '')
+}
+
+/** 10 billion, in hundredths. Anything larger is a typing mistake, and would not fit on screen. */
+export const MAX_AMOUNT = 1_000_000_000_000
+
+/** Reads what a person types, such as "1,250.5" or "12,50", as hundredths. Returns null if it is not an amount. */
 export function parseAmount(input: string): number | null {
-  const cleaned = input.replace(/[,\s]/g, '')
+  const cleaned = toDecimalPoint(input.replace(/\s/g, ''))
   if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(cleaned)) return null
   const minor = Math.round(Number(cleaned) * 100)
-  return minor > 0 && Number.isSafeInteger(minor) ? minor : null
+  return minor > 0 && minor <= MAX_AMOUNT ? minor : null
 }
 
 // Indian currency is grouped as 1,00,000.

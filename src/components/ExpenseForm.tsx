@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { PAYMENT_METHODS, type Category, type Expense, type PaymentMethod } from '../types'
 import { parseAmount } from '../lib/money'
+import { clip } from '../lib/text'
 
 export interface ExpenseDraft {
   amount: number
@@ -29,7 +30,9 @@ export function ExpenseForm({ categories, today, symbol, initial, prefill, defau
   const start = initial ?? prefill
   const [amount, setAmount] = useState(start?.amount ? String(start.amount / 100) : '')
   const [note, setNote] = useState(start?.note ?? '')
-  const [date, setDate] = useState(start?.date ?? today)
+  // Follows today until another day is picked, so the form is still right after midnight.
+  const [picked, setPicked] = useState(start?.date)
+  const date = picked ?? today
   const [method, setMethod] = useState(start?.paymentMethod ?? defaultMethod)
   const [categoryId, setCategoryId] = useState(start?.categoryId)
   const suggested = editing ? undefined : categories.find((c) => c.id === prefill?.categoryId)
@@ -41,20 +44,22 @@ export function ExpenseForm({ categories, today, symbol, initial, prefill, defau
     if (saving.current) return
     const minor = parseAmount(amount)
     if (minor === null) {
-      setError('Enter an amount above 0, such as 120 or 99.50.')
+      setError('Enter an amount above 0, such as 120 or 99.50 (at most 2 decimals).')
       amountRef.current?.focus()
       return
     }
     if (category === undefined) return setError('Tap a category to save.')
     if (!date || date > today) return setError('Pick today or an earlier date.')
+    if (date < '2000-01-01') return setError('Check the year of the date.')
 
     setError('')
     saving.current = true
     try {
-      await onSave({ amount: minor, categoryId: category, date, note: note.trim(), paymentMethod: method })
+      await onSave({ amount: minor, categoryId: category, date, note: clip(note.trim(), 80), paymentMethod: method })
       if (!editing) {
         setAmount('')
         setNote('')
+        setPicked(undefined) // the next expense is for today unless another day is picked again
         amountRef.current?.focus()
       }
     } catch {
@@ -101,7 +106,13 @@ export function ExpenseForm({ categories, today, symbol, initial, prefill, defau
         </label>
         <label className="field">
           <span>Date</span>
-          <input type="date" value={date} max={today} onChange={(event) => setDate(event.target.value)} />
+          <input
+            type="date"
+            value={date}
+            min="2000-01-01"
+            max={today}
+            onChange={(event) => setPicked(event.target.value)}
+          />
         </label>
       </div>
 

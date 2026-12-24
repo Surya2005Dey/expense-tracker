@@ -5,7 +5,7 @@ create table if not exists public.et_expenses (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   id text not null check (length(id) between 1 and 64),
   amount bigint not null check (amount > 0),
-  category_id text not null,
+  category_id text not null check (length(category_id) between 1 and 64),
   date date not null,
   note text not null default '' check (length(note) <= 200),
   payment_method text not null check (payment_method in ('cash', 'card', 'upi', 'bank')),

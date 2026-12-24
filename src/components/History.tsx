@@ -1,7 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import type { AppData, Expense } from '../types'
+import type { AppData, Expense, Notify } from '../types'
 import { deleteExpense, restoreExpense, updateExpense } from '../lib/data'
 import { longDate, monthAndYear, monthKey } from '../lib/dates'
 import { total } from '../lib/insights'
@@ -17,11 +18,15 @@ export function History() {
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<Expense | null>(null)
 
-  const months = [...new Set([monthKey(today), ...expenses.map((e) => monthKey(e.date))])].sort().reverse()
+  // The month being looked at stays listed even after its last expense has moved or gone.
+  const picked = month === 'all' ? [] : [month]
+  const months = [...new Set([monthKey(today), ...picked, ...expenses.map((e) => monthKey(e.date))])].sort().reverse()
   const needle = query.trim().toLowerCase()
+  // A filter on a category that has since been deleted no longer applies.
+  const chosen = categories.some((c) => c.id === categoryId) ? categoryId : ''
   const shown = expenses.filter((e) => {
     if (month !== 'all' && monthKey(e.date) !== month) return false
-    if (categoryId !== '' && e.categoryId !== categoryId) return false
+    if (chosen !== '' && e.categoryId !== chosen) return false
     const name = categories.find((c) => c.id === e.categoryId)?.name ?? ''
     return `${e.note} ${name}`.toLowerCase().includes(needle)
   })
@@ -50,7 +55,7 @@ export function History() {
         </label>
         <label className="field">
           <span>Category</span>
-          <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+          <select value={chosen} onChange={(event) => setCategoryId(event.target.value)}>
             <option value="">All categories</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -74,7 +79,14 @@ export function History() {
         {shown.length} {shown.length === 1 ? 'expense' : 'expenses'} · {money(total(shown))}
       </p>
 
-      {shown.length === 0 && <p className="card muted">No expenses match these filters.</p>}
+      {shown.length === 0 &&
+        (expenses.length === 0 ? (
+          <p className="card muted">
+            No expenses yet. <Link href="/add">Add your first one</Link>.
+          </p>
+        ) : (
+          <p className="card muted">No expenses match these filters.</p>
+        ))}
 
       {[...days].map(([date, list]) => (
         <section key={date} className="card day">
@@ -92,13 +104,22 @@ export function History() {
         </section>
       ))}
 
-      {editing && <EditDialog data={data} expense={editing} onClose={() => setEditing(null)} />}
+      {editing && <EditDialog data={data} notify={notify} expense={editing} onClose={() => setEditing(null)} />}
     </>
   )
 }
 
-function EditDialog({ data, expense, onClose }: { data: AppData; expense: Expense; onClose: () => void }) {
+interface EditProps {
+  data: AppData
+  notify: Notify
+  expense: Expense
+  onClose: () => void
+}
+
+function EditDialog({ data, notify, expense, onClose }: EditProps) {
   const ref = useRef<HTMLDialogElement>(null)
+  // Closing the dialog itself, not just removing it, hands focus back to the Edit button.
+  const close = () => ref.current?.close()
 
   useEffect(() => {
     const dialog = ref.current
@@ -109,15 +130,17 @@ function EditDialog({ data, expense, onClose }: { data: AppData; expense: Expens
   }, [])
 
   async function update(draft: ExpenseDraft) {
+    const { amount, categoryId, date, note, paymentMethod } = expense
     await updateExpense(expense.id, draft)
-    onClose()
+    close()
+    notify('Changes saved', () => updateExpense(expense.id, { amount, categoryId, date, note, paymentMethod }))
   }
 
   return (
     <dialog ref={ref} className="dialog" onClose={onClose} aria-labelledby="edit-title">
       <div className="dialog-head">
         <h2 id="edit-title">Edit expense</h2>
-        <button type="button" onClick={onClose}>
+        <button type="button" onClick={close}>
           Cancel
         </button>
       </div>

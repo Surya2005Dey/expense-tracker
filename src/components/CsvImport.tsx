@@ -8,6 +8,7 @@ import {
   defaultSettings,
   planImport,
   readSheet,
+  remap,
   type Direction,
   type Field,
   type ImportSettings,
@@ -107,9 +108,10 @@ export function CsvImport() {
                 <span>{label}</span>
                 <select
                   value={settings.mapping[field]}
-                  onChange={(event) =>
-                    change({ mapping: { ...settings.mapping, [field]: Number(event.target.value) } })
-                  }
+                  onChange={(event) => {
+                    const mapping = { ...settings.mapping, [field]: Number(event.target.value) }
+                    setSettings(remap(sheet, settings, mapping, currency))
+                  }}
                 >
                   <option value={-1}>Not in file</option>
                   {sheet.header.map((name, index) => (

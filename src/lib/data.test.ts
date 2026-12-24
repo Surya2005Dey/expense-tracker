@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db'
 import { defaultSettings, planImport, readSheet } from './csv-import'
 import {
@@ -15,6 +15,7 @@ import {
   resetDevice,
   restoreExpense,
   setCurrency,
+  updateCategory,
   updateExpense,
 } from './data'
 
@@ -113,5 +114,54 @@ describe('currency', () => {
   it('is saved and marked for sync', async () => {
     await setCurrency('EUR')
     expect(await db.settings.get('currency')).toMatchObject({ value: 'EUR', dirty: 1 })
+  })
+})
+
+describe('the order of the list', () => {
+  it('is newest first within a day too', async () => {
+    const row = (n: number) => ({ ...lunch, id: `${9 - n}`, note: `n${n}`, createdAt: n, updatedAt: 1, dirty: 1 as const, deleted: false })
+    await db.expenses.bulkAdd([2, 0, 3, 1].map(row))
+    expect((await readExpenses()).map((e) => e.note)).toEqual(['n3', 'n2', 'n1', 'n0'])
+  })
+})
+
+describe('undoing "delete all"', () => {
+  it('keeps category changes that arrived from another device meanwhile', async () => {
+    await addExpense(lunch)
+    const undo = await deleteAllExpenses()
+    await updateCategory('food', { name: 'Eating out', budget: 500_00 })
+    await undo()
+    expect(await db.categories.get('food')).toMatchObject({ name: 'Eating out', budget: 500_00 })
+    expect(await readExpenses()).toHaveLength(1)
+  })
+})
+
+describe('the saved AI summary', () => {
+  const store = new Map<string, string>()
+  beforeEach(() => {
+    store.clear()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['every expense is deleted', () => deleteAllExpenses()],
+    ['demo data is removed', () => removeSampleData()],
+    ['the device is handed to another account', () => resetDevice()],
+  ])('goes when %s', async (_when, act) => {
+    store.set('aiSummary', 'old figures')
+    await act()
+    expect(store.has('aiSummary')).toBe(false)
+  })
+
+  it('comes back when "delete all" is undone', async () => {
+    store.set('aiSummary', 'old figures')
+    const undo = await deleteAllExpenses()
+    await undo()
+    expect(store.get('aiSummary')).toBe('old figures')
   })
 })

@@ -2,8 +2,10 @@
 
 // Sign in to keep phone and computer in step. Optional.
 
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
 import { getSupabase, syncConfigured } from '../lib/supabase'
+import { countPending } from '../lib/sync/engine'
 import { useSync } from './SyncProvider'
 
 export function SyncCard() {
@@ -20,23 +22,7 @@ export function SyncCard() {
       ) : !sync.email ? (
         <SignIn />
       ) : sync.conflict ? (
-        <>
-          <p>
-            Signed in as <strong>{sync.email}</strong>, but this device holds data synced with another account. What
-            should happen to it?
-          </p>
-          <div className="button-row">
-            <button type="button" className="primary" onClick={() => void sync.resolveConflict('copy')}>
-              Copy it into this account
-            </button>
-            <button type="button" className="danger" onClick={() => void sync.resolveConflict('replace')}>
-              Replace it with this account’s data
-            </button>
-            <button type="button" onClick={() => void sync.signOut()}>
-              Sign out
-            </button>
-          </div>
-        </>
+        <OtherAccountData />
       ) : (
         <>
           <p>
@@ -62,6 +48,45 @@ export function SyncCard() {
         </>
       )}
     </section>
+  )
+}
+
+/** This device was synced with another account. Replacing its data takes a second click. */
+function OtherAccountData() {
+  const sync = useSync()
+  const [confirming, setConfirming] = useState(false)
+  const waiting = useLiveQuery(() => countPending()) ?? 0
+
+  return (
+    <>
+      <p>
+        Signed in as <strong>{sync.email}</strong>, but this device holds data synced with another account. What should
+        happen to it?
+      </p>
+      {confirming && (
+        <p className="form-error" role="alert">
+          This removes everything on this device.{' '}
+          {waiting > 0
+            ? `${waiting} ${waiting === 1 ? 'change was' : 'changes were'} never uploaded to the other account and will be lost.`
+            : 'What was already synced stays in the other account.'}
+        </p>
+      )}
+      <div className="button-row">
+        <button type="button" className="primary" onClick={() => void sync.resolveConflict('copy')}>
+          Copy it into this account
+        </button>
+        <button
+          type="button"
+          className="danger"
+          onClick={() => (confirming ? void sync.resolveConflict('replace') : setConfirming(true))}
+        >
+          {confirming ? 'Yes, replace it' : 'Replace it with this account’s data'}
+        </button>
+        <button type="button" onClick={() => void sync.signOut()}>
+          Sign out
+        </button>
+      </div>
+    </>
   )
 }
 

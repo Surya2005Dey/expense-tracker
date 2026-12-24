@@ -12,6 +12,7 @@ import {
   updateCategory,
 } from '../lib/data'
 import { CURRENCIES, parseAmount } from '../lib/money'
+import { characters } from '../lib/text'
 import type { Category, Notify } from '../types'
 import { useApp } from './AppContext'
 import { CsvImport } from './CsvImport'
@@ -47,12 +48,14 @@ export function Settings() {
     <>
       <section className="card">
         <h2>Categories and monthly budgets</h2>
-        <p className="muted">Leave a budget empty for none. Mark rent and bills as fixed so forecasts count them once.</p>
+        <p className="muted">
+          Leave a budget empty for none. Mark rent and bills as fixed so forecasts count them once. A category with
+          expenses cannot be deleted.
+        </p>
         <ul className="category-rows">
           {categories.map((category) => (
             <CategoryRow
-              // Start the inputs again if the saved values change elsewhere.
-              key={`${category.id}:${category.name}:${category.budget}`}
+              key={category.id}
               category={category}
               categories={categories}
               inUse={expenses.some((e) => e.categoryId === category.id)}
@@ -125,18 +128,36 @@ function CategoryRow({ category, categories, inUse, notify }: RowProps) {
   const savedBudget = category.budget ? String(category.budget / 100) : ''
   const [name, setName] = useState(category.name)
   const [budget, setBudget] = useState(savedBudget)
+  const [problem, setProblem] = useState('')
+
+  // When a saved value changes, here or on another device, that box starts again from it.
+  // The other box keeps what is being typed, and the row keeps keyboard focus.
+  const [saved, setSaved] = useState({ name: category.name, budget: savedBudget })
+  if (saved.name !== category.name || saved.budget !== savedBudget) {
+    setSaved({ name: category.name, budget: savedBudget })
+    if (saved.name !== category.name) setName(category.name)
+    if (saved.budget !== savedBudget) setBudget(savedBudget)
+  }
 
   async function saveName() {
     const next = name.trim()
     const taken = categories.some((c) => c.id !== category.id && c.name.toLowerCase() === next.toLowerCase())
-    if (!next || taken) return setName(category.name)
+    if (!next || taken) {
+      setName(category.name)
+      return setProblem(next ? `There is already a category called ${next}.` : 'A category needs a name.')
+    }
+    setProblem('')
     if (next !== category.name) await updateCategory(category.id, { name: next })
   }
 
   async function saveBudget() {
     const text = budget.trim()
     const next = text === '' || Number(text) === 0 ? 0 : parseAmount(text)
-    if (next === null) return setBudget(savedBudget)
+    if (next === null) {
+      setBudget(savedBudget)
+      return setProblem('A budget is an amount such as 5000, or empty for none.')
+    }
+    setProblem('')
     if (next !== category.budget) await updateCategory(category.id, { budget: next })
   }
 
@@ -182,6 +203,11 @@ function CategoryRow({ category, categories, inUse, notify }: RowProps) {
       >
         Delete
       </button>
+      {problem && (
+        <p className="form-error row-error" role="alert">
+          {problem}
+        </p>
+      )}
     </li>
   )
 }
@@ -197,7 +223,7 @@ function AddCategory({ categories }: { categories: Category[] }) {
     if (categories.some((c) => c.name.toLowerCase() === next.toLowerCase())) {
       return setError('That category already exists.')
     }
-    await addCategory({ name: next, icon: icon.trim() || '🏷️' })
+    await addCategory({ name: next, icon: characters(icon.trim())[0] ?? '🏷️' })
     setIcon('')
     setName('')
     setError('')
@@ -215,7 +241,7 @@ function AddCategory({ categories }: { categories: Category[] }) {
         className="icon-input"
         aria-label="Emoji for the new category"
         placeholder="🏷️"
-        maxLength={4}
+        maxLength={16}
         value={icon}
         onChange={(event) => setIcon(event.target.value)}
       />

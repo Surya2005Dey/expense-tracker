@@ -5,7 +5,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { db } from '../db'
 import { loadSampleData, readCategories, readExpenses } from '../lib/data'
 import { toISODate } from '../lib/dates'
@@ -52,12 +52,29 @@ export function AppShell({ children }: { children: ReactNode }) {
   )
 }
 
+/** Today's date, kept up to date: the app is often left open past midnight. */
+function useToday(): string {
+  const [today, setToday] = useState(() => toISODate(new Date()))
+  useEffect(() => {
+    const check = () => setToday(toISODate(new Date()))
+    const timer = setInterval(check, 30_000)
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [])
+  return today
+}
+
 /** Pages appear once the data has been read from the browser's database. */
 function DataProvider({ notify, children }: { notify: Notify; children: ReactNode }) {
   const expenses = useLiveQuery(() => readExpenses())
   const categories = useLiveQuery(() => readCategories())
   const currency = useLiveQuery(async () => (await db.settings.get('currency'))?.value ?? guessCurrency())
-  const today = toISODate(new Date())
+  const today = useToday()
 
   const insights = useMemo(
     () =>

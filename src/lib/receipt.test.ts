@@ -70,3 +70,49 @@ describe('guessing a category', () => {
     expect(guessCategory('Ravi', DEFAULT_CATEGORIES)).toBeUndefined()
   })
 })
+
+describe('harder receipts', () => {
+  it.each([
+    ['a tax table under the total', ['Item 100.00', 'Total 336.00', 'Total 320.00 8.00 8.00'], 336_00],
+    ['a tax total', ['Total 525.00', 'CGST Total 12.50'], 525_00],
+    ['a saving', ['Total 465.00', 'You saved Rs 35.00 on total MRP'], 465_00],
+    ['a saving at the bottom', ['Total 500.00', 'Total Saved 45.00'], 500_00],
+    ['a rounded grand total', ['Grand Total (Rounded) 525.00', 'Cash 1000.00'], 525_00],
+    ['a round-off line', ['Total 525.00', 'Round Off Total 0.40'], 525_00],
+    ['a quantity on the total line', ['Total Qty: 3 Total: 525.00', 'Cash 600.00'], 525_00],
+    ['a phone number under an empty total', ['Latte 180.00', 'TOTAL: ____', 'Helpline 18002664332'], 180_00],
+    ['a year under an empty total', ['Latte 180.00', 'TOTAL', 'Visit again 2027'], 180_00],
+    ['a comma read for the decimal point', ['TOTAL 525,00'], 525_00],
+    ['a euro amount', ['TOTAL EUR 12,50'], 12_50],
+    ['dots grouping thousands', ['TOTAL 1.234,56'], 1234_56],
+  ])('copes with %s', (_name, lines, expected) => {
+    expect(read(lines).amount).toBe(expected)
+  })
+
+  it.each(['21/Dec/2026', '21.Dec.26', '21-DEC-2026'])('reads the date %s', (text) => {
+    expect(read(['Shop', text]).date).toBe('2026-12-21')
+  })
+
+  it.each([
+    ['SRI SAI VEGETABLES', 'Sri Sai Vegetables'],
+    ["DOMINO'S PIZZA", "Domino's Pizza"],
+  ])('reads the shop name %s', (line, expected) => {
+    expect(read([line, 'Total 10.00']).merchant).toBe(expected)
+  })
+})
+
+describe('not guessing from part of a word', () => {
+  it.each(['TORRENT POWER', 'CURRENT BILL', 'TRENT LTD', 'CHAITANYA ENTERPRISES'])('does not treat %s as rent or food', (text) => {
+    expect(['rent', 'food']).not.toContain(guessCategory(text, DEFAULT_CATEGORIES))
+  })
+
+  it('does not treat an automatic debit as transport', () => {
+    expect(guessCategory('AUTO DEBIT SIP', DEFAULT_CATEGORIES)).not.toBe('transport')
+    expect(guessCategory('Auto fare', DEFAULT_CATEGORIES)).toBe('transport')
+  })
+
+  it('still knows rent, and ignores a thank-you line', () => {
+    expect(guessCategory('House rent December', DEFAULT_CATEGORIES)).toBe('rent')
+    expect(guessCategory('DMART\nMilk 30.00\nThank you for shopping with us', DEFAULT_CATEGORIES)).toBe('groceries')
+  })
+})
