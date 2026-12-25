@@ -33,10 +33,14 @@ interface Row {
   budget?: number
 }
 
+/** The device was cleared, or handed to another account, while a sync was running. */
+export class DeviceChangedError extends Error {}
+
 export async function syncOnce(remote: RemoteStore, database: AppDatabase = db): Promise<SyncResult> {
   const result = { pulled: 0, pushed: 0 }
+  const owner = await deviceOwner(database)
   // Download first, so an older local change does not overwrite a newer one from elsewhere.
-  for (const table of TABLES) result.pulled += await pullTable(remote, database, table)
+  for (const table of TABLES) result.pulled += await pullTable(remote, database, table, owner)
 
   const refused: string[] = []
   for (const table of TABLES) result.pushed += await pushTable(remote, database, table, refused)
@@ -67,7 +71,12 @@ function mergeDefault(local: Row, server: Row): Row | null {
   return { ...server, ...mine, updatedAt: local.updatedAt, dirty: 1 }
 }
 
-async function pullTable(remote: RemoteStore, database: AppDatabase, name: SyncTable): Promise<number> {
+async function pullTable(
+  remote: RemoteStore,
+  database: AppDatabase,
+  name: SyncTable,
+  owner: string | undefined,
+): Promise<number> {
   const codec = CODECS[name]
   const cursorKey = `cursor:${name}`
   const cursor = (await database.settings.get(cursorKey))?.value
@@ -82,6 +91,8 @@ async function pullTable(remote: RemoteStore, database: AppDatabase, name: SyncT
   let applied = 0
   const table = database.table(name)
   await database.transaction('rw', table, database.settings, async () => {
+    // Signing out clears the device; rows that arrive afterwards must not come back onto it.
+    if ((await deviceOwner(database)) !== owner) throw new DeviceChangedError('This device changed while syncing.')
     const demo = await readDemoBudgets(database)
     let latest = cursor ?? ''
     for (const row of rows) {
@@ -189,22 +200,4 @@ export const deviceOwner = async (database: AppDatabase = db) => (await database
 
 export async function claimDevice(userId: string, database: AppDatabase = db): Promise<void> {
   await database.settings.put({ key: 'syncUserId', value: userId })
-}
-
-/** Moves everything on this device into a different account: mark it all to be uploaded again. */
-export async function moveDeviceTo(userId: string, database: AppDatabase = db): Promise<void> {
-  await database.transaction('rw', database.expenses, database.categories, database.settings, async () => {
-    await database.expenses.toCollection().modify((e) => {
-      if (!e.sample) e.dirty = 1
-    })
-    // Untouched default categories have nothing to upload.
-    await database.categories.toCollection().modify((c) => {
-      if (c.updatedAt > 0) c.dirty = 1
-    })
-    await database.settings.toCollection().modify((s) => {
-      if (SYNCED_SETTINGS.includes(s.key)) s.dirty = 1
-    })
-    await database.settings.where('key').startsWith('cursor:').delete()
-    await claimDevice(userId, database)
-  })
 }

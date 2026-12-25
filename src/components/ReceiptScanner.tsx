@@ -10,7 +10,7 @@ import { prepareImage, readText } from '../lib/ocr'
 import { parseReceipt } from '../lib/receipt'
 import { useApp } from './AppContext'
 import type { ExpenseDraft } from './ExpenseForm'
-import { useSync } from './SyncProvider'
+import { useAccount } from './AccountProvider'
 
 async function toBase64(blob: Blob): Promise<string> {
   const url = await new Promise<string>((resolve, reject) => {
@@ -31,7 +31,7 @@ export function ReceiptScanner({
   onRead: (draft: Partial<ExpenseDraft>) => void
 }) {
   const { data } = useApp()
-  const { token } = useSync()
+  const { account } = useAccount()
   const [progress, setProgress] = useState('')
   const [problem, setProblem] = useState('')
   const [hint, setHint] = useState('')
@@ -40,19 +40,19 @@ export function ReceiptScanner({
 
   useEffect(() => {
     let current = true
-    aiStatus(token)
+    aiStatus()
       .then((status) => current && setAiAvailable(status.available))
       .catch(() => current && setAiAvailable(false))
     return () => {
       current = false
     }
-  }, [token])
+  }, [account?.id])
 
   async function read(file: File): Promise<Partial<ExpenseDraft>> {
     const { categories, today, currency } = data
     if (useAi && aiAvailable) {
       const image = await toBase64(await prepareImage(file, 1600, false))
-      const reading = await requestReceipt({ image, today, currency, categories: categories.map((c) => c.name) }, token)
+      const reading = await requestReceipt({ image, today, currency, categories: categories.map((c) => c.name) })
       return {
         amount: reading.amount === null ? undefined : Math.round(reading.amount * 100),
         date: reading.date ?? undefined,

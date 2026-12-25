@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it, vi } from 'vitest'
 import { createDatabase, type AppDatabase } from '../../db'
+import { resetDevice } from '../data'
 import type { StoredExpense } from '../../types'
-import { claimDevice, countPending, deviceOwner, moveDeviceTo, syncOnce } from './engine'
+import { claimDevice, countPending, DeviceChangedError, syncOnce } from './engine'
 import { CODECS, RejectedRowsError, type RemoteRow, type RemoteStore, type SyncTable } from './rows'
 
 /** An in-memory server that behaves like the SQL script: stamps each write and ignores older copies. */
@@ -165,19 +166,21 @@ describe('sync', () => {
     expect(await countPending(a)).toBe(1)
   })
 
-  it('uploads everything again when moved to another account', async () => {
-    const [first, second, a] = [new FakeServer(), new FakeServer(), device()]
-    await claimDevice('one', a)
+  it('writes nothing once the device has been cleared', async () => {
+    const [server, a, b] = [new FakeServer(), device(), device()]
     await a.expenses.add(expense())
-    await a.categories.update('food', { budget: 100, updatedAt: 2000, dirty: 1 })
-    await syncOnce(first, a)
+    await syncOnce(server, a)
+    await claimDevice('one', b)
+    const pull = server.pull.bind(server)
+    // Sign-out clears the device while the download is on its way.
+    server.pull = async (name, since) => {
+      const rows = await pull(name, since)
+      await resetDevice(b)
+      return rows
+    }
 
-    await moveDeviceTo('two', a)
-    await syncOnce(second, a)
-
-    expect(await deviceOwner(a)).toBe('two')
-    expect(second.tables.expenses.size).toBe(1)
-    expect([...second.tables.categories.keys()]).toEqual(['food'])
+    await expect(syncOnce(server, b)).rejects.toBeInstanceOf(DeviceChangedError)
+    expect(await b.expenses.count()).toBe(0)
   })
 })
 

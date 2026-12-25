@@ -4,7 +4,7 @@
 
 import { useLiveQuery } from 'dexie-react-hooks'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { db } from '../db'
 import { loadSampleData, readCategories, readExpenses } from '../lib/data'
@@ -12,8 +12,9 @@ import { toISODate } from '../lib/dates'
 import { getInsights } from '../lib/insights'
 import { currencySymbol, formatMoney, guessCurrency } from '../lib/money'
 import type { AppData, Notify, PaymentMethod } from '../types'
+import { AccountConflict } from './AccountConflict'
+import { AccountProvider, useAccount } from './AccountProvider'
 import { AppContext } from './AppContext'
-import { SyncProvider } from './SyncProvider'
 import { Toast, type ToastState } from './Toast'
 
 const TABS = [
@@ -25,30 +26,73 @@ const TABS = [
 ]
 
 export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <AccountProvider>
+      <Frame>{children}</Frame>
+    </AccountProvider>
+  )
+}
+
+/** Signed out, only the sign-in pages show; signed in (or with no accounts), the app. */
+function Frame({ children }: { children: ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
+  const { phase, account, conflict, restoring } = useAccount()
   const [toast, setToast] = useState<ToastState | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
   const notify = useCallback<Notify>((message, undo) => setToast({ id: Date.now(), message, undo }), [])
+  const signInPage = pathname.startsWith('/auth/')
 
-  return (
-    <SyncProvider>
-      <div className="app">
+  useEffect(() => {
+    if (phase === 'signed-out' && !signInPage) router.replace('/auth/sign-in')
+  }, [phase, signInPage, router])
+
+  if (signInPage) {
+    return (
+      <div className="app auth-app">
         <header>
           <h1>Expense Tracker</h1>
-          <nav aria-label="Main">
-            {TABS.map(({ href, label }) => (
-              <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}>
-                {label}
-              </Link>
-            ))}
-          </nav>
         </header>
-        <main>
-          <DataProvider notify={notify}>{children}</DataProvider>
-        </main>
-        <Toast toast={toast} onClose={closeToast} />
+        <main>{children}</main>
       </div>
-    </SyncProvider>
+    )
+  }
+  if (phase === 'checking' || phase === 'signed-out') return <p className="loading">Loading…</p>
+
+  return (
+    <div className="app">
+      <header>
+        <h1>Expense Tracker</h1>
+        <nav aria-label="Main">
+          {TABS.map(({ href, label }) => (
+            <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        {account && (
+          <Link
+            href="/account"
+            className="account-link"
+            aria-current={pathname === '/account' ? 'page' : undefined}
+            title={account.email}
+          >
+            <span aria-hidden="true">{[...(account.name.trim() || account.email)][0]?.toUpperCase()}</span>
+            <span className="visually-hidden">Account</span>
+          </Link>
+        )}
+      </header>
+      <main>
+        {conflict ? (
+          <AccountConflict />
+        ) : restoring ? (
+          <p className="loading">Getting your expenses…</p>
+        ) : (
+          <DataProvider notify={notify}>{children}</DataProvider>
+        )}
+      </main>
+      <Toast toast={toast} onClose={closeToast} />
+    </div>
   )
 }
 

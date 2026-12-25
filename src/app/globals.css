@@ -157,9 +157,12 @@ header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+header h1 {
+  margin-right: auto;
 }
 
 nav {
@@ -873,7 +876,7 @@ button.danger {
   margin-top: 0;
 }
 
-/* AI summary and sign-in */
+/* AI summary */
 
 .summary {
   display: flex;
@@ -887,15 +890,80 @@ button.danger {
   list-style: disc;
 }
 
-.sign-in {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 360px;
+/* Accounts */
+
+.auth-app {
+  max-width: 440px;
 }
 
-.sign-in .button-row {
+.auth-card > p {
+  margin-bottom: 12px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 400px;
+}
+
+.auth-form .button-row {
   margin-top: 0;
+  align-items: center;
+}
+
+.auth-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 16px 0 0;
+  font-size: 14px;
+}
+
+.field > label {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.password-input {
+  display: flex;
+  gap: 8px;
+}
+
+.password-input input {
+  flex: 1;
+}
+
+.code-input {
+  font-size: 22px;
+  letter-spacing: 0.35em;
+}
+
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.account-link {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--button);
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.account-link[aria-current='page'] {
+  box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--button);
 }
 
 @media (max-width: 760px) {
@@ -912,8 +980,13 @@ button.danger {
     bottom: auto;
   }
 
-  /* All five tabs on one row. */
+  /* All five tabs on one row, under the title and the account button. */
+  .account-link {
+    order: 0;
+  }
+
   nav {
+    order: 1;
     flex-wrap: nowrap;
     justify-content: space-between;
     width: 100%;

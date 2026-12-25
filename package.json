@@ -14,11 +14,13 @@
     "start": "next start -H localhost -p 3210",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
-    "@supabase/supabase-js": "^2.121.0",
+    "@neon/auth": "^0.9.0",
+    "@neondatabase/serverless": "^1.2.2",
     "@tesseract.js-data/eng": "^1.0.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",

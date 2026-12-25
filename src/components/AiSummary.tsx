@@ -10,7 +10,7 @@ import type { AiStatus } from '../lib/ai/types'
 import { AI_SUMMARY_KEY } from '../lib/data'
 import { monthKey, monthName, shortDate } from '../lib/dates'
 import { useApp } from './AppContext'
-import { useSync } from './SyncProvider'
+import { useAccount } from './AccountProvider'
 
 interface Saved {
   month: string
@@ -29,7 +29,7 @@ function loadSaved(month: string): Saved | null {
 
 export function AiSummary() {
   const { data } = useApp()
-  const { token } = useSync()
+  const { account } = useAccount()
   const month = monthKey(data.today)
   const [status, setStatus] = useState<AiStatus | null>(null)
   const [saved, setSaved] = useState(() => loadSaved(month))
@@ -38,13 +38,13 @@ export function AiSummary() {
 
   useEffect(() => {
     let current = true
-    aiStatus(token)
+    aiStatus()
       .then((next) => current && setStatus(next))
       .catch((problem: Error) => current && setStatus({ available: false, message: problem.message }))
     return () => {
       current = false
     }
-  }, [token])
+  }, [account?.id])
 
   const hasData = data.expenses.some((e) => monthKey(e.date) === month)
 
@@ -53,7 +53,7 @@ export function AiSummary() {
     setError('')
     try {
       const { expenses, categories, today, currency, money } = data
-      const text = await requestSummary(buildSummaryRequest(expenses, categories, today, currency, money), token)
+      const text = await requestSummary(buildSummaryRequest(expenses, categories, today, currency, money))
       const next = { month, writtenOn: today, text }
       localStorage.setItem(AI_SUMMARY_KEY, JSON.stringify(next))
       setSaved(next)

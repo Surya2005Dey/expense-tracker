@@ -1,8 +1,13 @@
 import type { NextConfig } from 'next'
 
 const config: NextConfig = {
-  // Names the offline cache after this build, so a new version replaces the old files.
-  env: { NEXT_PUBLIC_BUILD_ID: String(Date.now()) },
+  env: {
+    // Names the offline cache after this build, so a new version replaces the old files.
+    NEXT_PUBLIC_BUILD_ID: String(Date.now()),
+    // The browser only needs to know whether accounts exist; the settings themselves stay on the server.
+    NEXT_PUBLIC_ACCOUNTS:
+      process.env.DATABASE_URL && process.env.NEON_AUTH_BASE_URL && process.env.NEON_AUTH_COOKIE_SECRET ? 'on' : 'off',
+  },
 
   async headers() {
     return [

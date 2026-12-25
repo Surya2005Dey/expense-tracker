@@ -1,4 +1,4 @@
-// How local rows map to the server's tables (see supabase/migrations).
+// How local rows map to the server's tables (see db/migrations).
 
 import type { PaymentMethod, Setting, StoredCategory, StoredExpense } from '../../types'
 import { cleanText } from '../text'
@@ -25,7 +25,6 @@ export interface RemoteStore {
 export class RejectedRowsError extends Error {}
 
 interface Codec<Local> {
-  table: string
   key: 'id' | 'key'
   toRemote(row: Local): RemoteRow
   fromRemote(row: RemoteRow): Local
@@ -38,7 +37,6 @@ const storable = (row: RemoteRow) =>
   ) as RemoteRow
 
 const expenses: Codec<StoredExpense> = {
-  table: 'et_expenses',
   key: 'id',
   toRemote: (e) =>
     storable({
@@ -67,7 +65,6 @@ const expenses: Codec<StoredExpense> = {
 }
 
 const categories: Codec<StoredCategory> = {
-  table: 'et_categories',
   key: 'id',
   toRemote: (c) =>
     storable({
@@ -94,7 +91,6 @@ const categories: Codec<StoredCategory> = {
 }
 
 const settings: Codec<Setting> = {
-  table: 'et_settings',
   key: 'key',
   toRemote: (s) => storable({ key: s.key, value: s.value, updated_at: s.updatedAt ?? 0 }),
   fromRemote: (row) => ({ key: String(row.key), value: String(row.value), updatedAt: Number(row.updated_at), dirty: 0 }),

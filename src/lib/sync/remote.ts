@@ -1,52 +1,50 @@
-// The server side of sync, using Supabase. Row level security limits every
-// request to the signed-in person's rows.
+// The server side of sync: the app's own API, which reads and writes only the
+// signed-in account's rows.
 
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { CODECS, RejectedRowsError, type RemoteRow, type RemoteStore } from './rows'
 
-/** Supabase returns at most 1000 rows per request by default, and a project can set it lower. */
-const PAGE = 1000
+/** The session has ended, so the person needs to sign in again. */
+export class SignedOutError extends Error {}
 
-export function supabaseRemote(client: SupabaseClient, userId: string): RemoteStore {
+export function apiRemote(userId: string, send: typeof fetch = (input, init) => fetch(input, init)): RemoteStore {
+  async function call(path: string, body?: unknown): Promise<unknown> {
+    const response = await send(path, {
+      method: body === undefined ? 'GET' : 'POST',
+      // The server refuses the request if the session belongs to a different account than this data.
+      headers: { 'x-account': userId, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const data = (await response.json().catch(() => null)) as { error?: string } | null
+    if (response.ok && data) return data
+    const message = data?.error ?? 'Sync failed. Try again.'
+    if (response.status === 401) throw new SignedOutError(message)
+    // The rows themselves were refused: sending them again unchanged will not help.
+    if (response.status === 422) throw new RejectedRowsError(message)
+    throw new Error(message)
+  }
+
   return {
     async pull(name, since) {
-      const { table, key } = CODECS[name]
+      const { key } = CODECS[name]
       const rows = new Map<string, RemoteRow>()
       let from = since
-      let offset = 0
+      let after: string | null = null
       for (;;) {
-        let query = client
-          .from(table)
-          .select('*', { count: 'exact' })
-          .eq('user_id', userId)
-          .order('server_updated_at')
-          .order(key)
-          .range(offset, offset + PAGE - 1)
-        if (from) query = query.gte('server_updated_at', from)
-        const { data, error, count } = await query
-        if (error) throw new Error(error.message)
-        const page = data as RemoteRow[]
-        for (const row of page) rows.set(String(row[key]), row)
-        // `count` is every row that matches. A short page means the project sends fewer than asked for.
-        if (page.length === 0 || offset + page.length >= (count ?? Infinity)) return [...rows.values()]
-        // The next request starts at the last row's time, past the rows of that time already read.
-        const last = page.at(-1)!.server_updated_at!
-        offset = (last === from ? offset : 0) + page.filter((row) => row.server_updated_at === last).length
-        from = last
+        const query = new URLSearchParams()
+        if (from) query.set('since', from)
+        if (after !== null) query.set('after', after)
+        const page = (await call(`/api/data/${name}?${query}`)) as { rows: RemoteRow[]; more: boolean }
+        for (const row of page.rows) rows.set(String(row[key]), row)
+        const last = page.rows.at(-1)
+        if (!page.more || !last) return [...rows.values()]
+        // The next page starts just after the last row received.
+        from = last.server_updated_at!
+        after = String(last[key])
       }
     },
 
     async push(name, rows) {
-      const { table, key } = CODECS[name]
-      const { error } = await client
-        .from(table)
-        .upsert(
-          rows.map((row) => ({ ...row, user_id: userId })),
-          { onConflict: `user_id,${key}` },
-        )
-      if (!error) return
-      // Postgres class 22 is bad data and 23 a broken rule: these rows would be refused again.
-      throw /^2[23]/.test(error.code) ? new RejectedRowsError(error.message) : new Error(error.message)
+      await call(`/api/data/${name}`, { rows })
     },
   }
 }

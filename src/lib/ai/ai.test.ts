@@ -90,12 +90,10 @@ describe('reading a receipt with Claude', () => {
 
 describe('who may use AI', () => {
   const request = (headers: Record<string, string> = {}) => new Request('http://localhost/api/summary', { headers })
-  const emails: Record<string, string> = { mine: 'me@example.com', theirs: 'other@example.com' }
-  const lookup = async (token: string) => emails[token] ?? null
-  const hosted = { NODE_ENV: 'production', NEXT_PUBLIC_SUPABASE_URL: 'https://x.supabase.co', AI_ALLOWED_EMAILS: 'Me@Example.com' }
+  const hosted = { NODE_ENV: 'production', NEON_AUTH_BASE_URL: 'https://x.neon.tech/auth', AI_ALLOWED_EMAILS: 'Me@Example.com' }
 
-  const status = async (env: Record<string, string>, headers?: Record<string, string>) => {
-    const access = await checkAccess(request(headers), env, lookup)
+  const status = async (env: Record<string, string>, headers?: Record<string, string>, email: string | null = null) => {
+    const access = await checkAccess(request(headers), env, async () => email)
     return access.ok ? 200 : access.status
   }
 
@@ -108,11 +106,17 @@ describe('who may use AI', () => {
   })
 
   it('is closed on a hosted site until an allowed person signs in', async () => {
-    expect(await status({ NODE_ENV: 'production' })).toBe(403)
+    expect(await status({ NODE_ENV: 'production' }, {}, 'me@example.com')).toBe(403)
     expect(await status(hosted)).toBe(401)
-    expect(await status(hosted, { authorization: 'Bearer forged' })).toBe(401)
-    expect(await status(hosted, { authorization: 'Bearer theirs' })).toBe(403)
-    expect(await status(hosted, { authorization: 'Bearer mine' })).toBe(200)
+    expect(await status(hosted, {}, 'other@example.com')).toBe(403)
+    expect(await status(hosted, {}, 'me@example.com')).toBe(200)
+  })
+
+  it('stays closed when the sign-in cannot be checked', async () => {
+    const access = await checkAccess(request(), hosted, async () => {
+      throw new Error('unreachable')
+    })
+    expect(access).toMatchObject({ ok: false, status: 503 })
   })
 
   it('refuses a request that arrives under another name, as a DNS rebinding attack would', async () => {

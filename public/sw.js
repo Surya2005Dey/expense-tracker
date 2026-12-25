@@ -7,7 +7,7 @@ const APP_CACHE = `app-${VERSION}`
 // The receipt-reading files are large, so they are kept across builds (saved on first use).
 const OCR_CACHE = 'ocr'
 
-const PAGES = ['/', '/add', '/history', '/insights', '/settings']
+const PAGES = ['/', '/add', '/history', '/insights', '/settings', '/account', '/auth/sign-in', '/auth/sign-up', '/auth/forgot-password']
 const EXTRAS = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -62,7 +62,8 @@ async function openPage(request, url) {
   } catch {
     const cache = await caches.open(APP_CACHE)
     const saved = await cache.match(url.pathname, { ignoreVary: true })
-    return saved || (await cache.match('/', { ignoreVary: true })) || Response.error()
+    const fallback = url.pathname.startsWith('/auth/') ? '/auth/sign-in' : '/'
+    return saved || (await cache.match(fallback, { ignoreVary: true })) || Response.error()
   }
 }
 

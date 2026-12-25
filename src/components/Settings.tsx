@@ -15,14 +15,13 @@ import { CURRENCIES, parseAmount } from '../lib/money'
 import { characters } from '../lib/text'
 import type { Category, Notify } from '../types'
 import { useApp } from './AppContext'
+import { useAccount } from './AccountProvider'
 import { CsvImport } from './CsvImport'
-import { SyncCard } from './SyncCard'
-import { useSync } from './SyncProvider'
 
 export function Settings() {
   const { data, notify, loadSample } = useApp()
   const { expenses, categories, currency, today } = data
-  const { email } = useSync()
+  const { account } = useAccount()
   const [confirming, setConfirming] = useState(false)
   const hasSample = expenses.some((e) => e.sample)
 
@@ -76,15 +75,13 @@ export function Settings() {
         <p className="muted">Changes the symbol only. Amounts are not converted.</p>
       </section>
 
-      <SyncCard />
-
       <CsvImport />
 
       <section className="card">
         <h2>Your data</h2>
         <p className="muted">
-          {email
-            ? 'Expenses are saved on this device and copied to your account.'
+          {account
+            ? 'Expenses are saved to your account and kept on this device for use offline.'
             : 'Expenses are saved only in this browser. Clearing its site data erases them, so export a copy now and then.'}
         </p>
         <div className="button-row">
@@ -108,7 +105,7 @@ export function Settings() {
             onBlur={() => setConfirming(false)}
           >
             {confirming
-              ? `Click again to delete every expense${email ? ' on all your devices' : ''}`
+              ? `Click again to delete every expense${account ? ' on all your devices' : ''}`
               : 'Delete all expenses'}
           </button>
         </div>

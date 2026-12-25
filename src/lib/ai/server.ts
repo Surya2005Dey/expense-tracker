@@ -2,8 +2,11 @@
 // is read from the server's environment and never sent to the browser.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { createClient } from '@supabase/supabase-js'
+import { currentAccount } from '../auth/server'
+import { HttpError, readJson } from '../server/http'
 import type { AiStatus } from './types'
+
+export { readJson }
 
 export const MODEL = 'claude-opus-5-6'
 
@@ -11,23 +14,18 @@ export const MODEL = 'claude-opus-5-6'
 export const FALLBACK = { betas: ['server-side-fallback-2026-07-01' as const], fallbacks: 'default' as const }
 
 /** A problem worth showing to the person as it is. */
-export class AiError extends Error {
-  status: number
+export class AiError extends HttpError {
   constructor(message: string, status = 502) {
-    super(message)
-    this.status = status
+    super(message, status)
   }
 }
 
 export type Access = { ok: true } | { ok: false; status: number; message: string }
 
-async function signedInEmail(token: string): Promise<string | null> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-  if (!url || !key) return null
-  const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-  const { data } = await supabase.auth.getUser(token)
-  return data.user?.email ?? null
+/** Only a confirmed address counts: otherwise anyone could sign up with a listed one. */
+const signedInEmail = async () => {
+  const account = await currentAccount()
+  return account?.emailVerified ? account.email : null
 }
 
 /**
@@ -46,7 +44,7 @@ function isLocalName(host: string): boolean {
 export async function checkAccess(
   request: Request,
   env: Record<string, string | undefined> = process.env,
-  emailFor: (token: string) => Promise<string | null> = signedInEmail,
+  email: () => Promise<string | null> = signedInEmail,
 ): Promise<Access> {
   // Another website must not be able to spend your credits through your browser.
   if (request.headers.get('sec-fetch-site') === 'cross-site') return { ok: false, status: 403, message: 'Not allowed.' }
@@ -62,33 +60,25 @@ export async function checkAccess(
     .split(',')
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean)
-  if (allowed.length === 0 || !env.NEXT_PUBLIC_SUPABASE_URL) {
+  if (allowed.length === 0 || !env.NEON_AUTH_BASE_URL) {
     return { ok: false, status: 403, message: 'The owner needs to set up sign-in and AI_ALLOWED_EMAILS.' }
   }
 
-  const token = request.headers.get('authorization')?.replace(/^Bearer /, '')
-  const email = token ? await emailFor(token) : null
-  if (!email) return { ok: false, status: 401, message: 'Sign in (in Settings) to use AI features.' }
-  if (!allowed.includes(email.toLowerCase())) {
+  let address: string | null
+  try {
+    address = await email()
+  } catch {
+    return { ok: false, status: 503, message: 'Could not check your sign-in. Try again.' }
+  }
+  if (!address) return { ok: false, status: 401, message: 'Sign in to use AI features.' }
+  if (!allowed.includes(address.toLowerCase())) {
     return { ok: false, status: 403, message: 'This account is not allowed to use AI features.' }
   }
   return { ok: true }
 }
 
-/** Reads a small JSON body. Requiring the JSON content type also blocks plain cross-site form posts. */
-export async function readJson(request: Request, limit: number): Promise<unknown> {
-  if (!request.headers.get('content-type')?.startsWith('application/json')) throw new AiError('Send JSON.', 415)
-  const text = await request.text()
-  if (text.length > limit) throw new AiError('That is too large.', 413)
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new AiError('Send JSON.', 400)
-  }
-}
-
 export function describeError(error: unknown): { status: number; message: string } {
-  if (error instanceof AiError) return { status: error.status, message: error.message }
+  if (error instanceof HttpError) return { status: error.status, message: error.message }
   if (error instanceof Anthropic.CredentialsError) {
     return { status: 503, message: 'AI is not set up. Run "ant auth login" or add ANTHROPIC_API_KEY to .env.local, then restart the app.' }
   }
